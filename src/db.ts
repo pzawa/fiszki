@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Transaction } from 'dexie';
 import { SEED_CATEGORIES } from './seed';
 import { IRREGULAR_VERBS_PACK, SEED_WORD_PACKS, WORD_PACKS, type WordPack } from './packs';
 import { EXAMPLES, exampleFor } from './examples';
+import { EXAMPLE_TRANSLATIONS } from './translations';
 
 export interface Category {
   id: number;
@@ -19,6 +20,8 @@ export interface Word {
   en: string;
   pl: string;
   example?: string;
+  /** Polskie tłumaczenie przykładowego zdania (pokazywane na polskiej stronie fiszki). */
+  exampleTranslation?: string;
   /** Spolszczona wymowa angielskiego słowa, np. „ak-se-sy-BI-li-ti” (wielkie litery = akcent). */
   pronunciation?: string;
   /** Aktualny odstęp między powtórkami w dniach (0 = w trakcie nauki). */
@@ -161,6 +164,31 @@ db.version(6)
   .stores({})
   .upgrade((tx) => installExamples(tx));
 
+/**
+ * Uzupełnia polskie tłumaczenia gotowych przykładowych zdań (dopasowanie: nazwa kategorii + angielskie słowo).
+ * Tylko gdy zdanie jest nadal dokładnie gotowym zdaniem (jeśli je zmieniła, tłumaczenie by nie pasowało)
+ * i pole `exampleTranslation` jest puste.
+ */
+async function installExampleTranslations(tx: Transaction) {
+  const categories = await tx.table<Category, number>('categories').toArray();
+  const names = new Map(categories.map((c) => [c.id, c.name]));
+  await tx
+    .table<Word, number>('words')
+    .toCollection()
+    .modify((w) => {
+      if (w.exampleTranslation?.trim() || !w.example) return;
+      const name = names.get(w.categoryId);
+      if (!name || exampleFor(EXAMPLES, name, w.en) !== w.example.trim()) return;
+      const translation = exampleFor(EXAMPLE_TRANSLATIONS, name, w.en);
+      if (translation) w.exampleTranslation = translation;
+    });
+}
+
+// v7: pole `exampleTranslation` (opcjonalne, bez indeksu) + tłumaczenia gotowych przykładowych zdań.
+db.version(7)
+  .stores({})
+  .upgrade((tx) => installExampleTranslations(tx));
+
 // Pierwsze uruchomienie (pusta baza): od razu gotowe kategorie.
 db.on('populate', async (tx) => {
   const now = Date.now();
@@ -169,6 +197,7 @@ db.on('populate', async (tx) => {
   await installWordPacks(tx, SEED_WORD_PACKS, { createMissing: false });
   await installWordPacks(tx, [IRREGULAR_VERBS_PACK]);
   await installExamples(tx);
+  await installExampleTranslations(tx);
 });
 
 /** Kategorie w kolejności wyświetlania. */
@@ -219,16 +248,19 @@ export interface WordInput {
   en: string;
   pl: string;
   example?: string;
+  exampleTranslation?: string;
   pronunciation?: string;
 }
 
 function clean(input: WordInput): WordInput {
   const example = input.example?.trim();
+  const exampleTranslation = input.exampleTranslation?.trim();
   const pronunciation = input.pronunciation?.trim();
   return {
     en: input.en.trim(),
     pl: input.pl.trim(),
     example: example || undefined,
+    exampleTranslation: exampleTranslation || undefined,
     pronunciation: pronunciation || undefined,
   };
 }

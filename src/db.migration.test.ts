@@ -3,6 +3,8 @@ import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IRREGULAR_VERBS_PACK, SEED_WORD_PACKS, WORD_PACKS } from './packs';
 import { SEED_CATEGORIES } from './seed';
+import { EXAMPLES, exampleFor } from './examples';
+import { EXAMPLE_TRANSLATIONS } from './translations';
 
 async function loadApp() {
   vi.resetModules();
@@ -37,7 +39,7 @@ describe('migracja v3 → v4', () => {
     old.close();
 
     const db = await loadApp();
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
 
     // Stare dane bez zmian.
     const cat = await db.words.where('en').equals('cat').first().catch(() => undefined);
@@ -83,6 +85,8 @@ describe('migracja v3 → v4', () => {
     // v6 przy nowej instalacji: każde gotowe słówko ma przykładowe zdanie.
     const words = await db.words.toArray();
     expect(words.filter((w) => !w.example)).toEqual([]);
+    // v7 przy nowej instalacji: każde przykładowe zdanie ma polskie tłumaczenie.
+    expect(words.filter((w) => !w.exampleTranslation)).toEqual([]);
   });
 });
 
@@ -105,7 +109,7 @@ describe('migracja v4 → v5', () => {
     old.close();
 
     const db = await loadApp();
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     const cats = await db.categories.orderBy('position').toArray();
 
     expect(cats.find((c) => c.name === 'Hotel')).toBeUndefined();
@@ -142,7 +146,7 @@ describe('migracja v5 → v6', () => {
     old.close();
 
     const db = await loadApp();
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     const words = await db.words.toArray();
     const find = (cat: number, en: string) => words.find((w) => w.categoryId === cat && w.en === en)!;
 
@@ -153,5 +157,45 @@ describe('migracja v5 → v6', () => {
     expect(find(verbsId, 'go – went – gone').example).toMatch(/went/);
     expect(find(ownId, 'hello').example).toBeUndefined();
     expect(words).toHaveLength(5); // v6 nie dodaje słówek
+  });
+});
+
+describe('migracja v6 → v7', () => {
+  it('dopisuje tłumaczenia tylko do niezmienionych gotowych zdań; nie rusza jej danych', async () => {
+    const old = new Dexie('fiszki');
+    old.version(6).stores({ categories: '++id, name, position', words: '++id, categoryId, due', meta: 'key' });
+    await old.open();
+    const helloId = (await old.table('categories').add({ name: 'Cześć!', position: 1, createdAt: 1 })) as number;
+    const ownId = (await old.table('categories').add({ name: 'Moje', position: 2, createdAt: 1 })) as number;
+    const base = { interval: 4, ease: 2.4, due: 99, reps: 3, lapses: 1, createdAt: 5 };
+    const stock = exampleFor(EXAMPLES, 'Cześć!', 'hello')!;
+    await old.table('words').bulkAdd([
+      { ...base, categoryId: helloId, en: 'hello', pl: 'cześć', example: stock },
+      { ...base, categoryId: helloId, en: 'Goodbye', pl: 'do widzenia', example: 'My own goodbye sentence.' },
+      { ...base, categoryId: helloId, en: 'hi', pl: 'hej', example: exampleFor(EXAMPLES, 'Cześć!', 'hi'), exampleTranslation: 'Moje tłumaczenie.' },
+      { ...base, categoryId: helloId, en: 'bye', pl: 'pa' },
+      { ...base, categoryId: ownId, en: 'hello', pl: 'cześć', example: stock },
+    ]);
+    old.close();
+
+    const db = await loadApp();
+    expect(db.verno).toBe(7);
+    const words = await db.words.toArray();
+    const find = (cat: number, en: string) => words.find((w) => w.categoryId === cat && w.en === en)!;
+
+    expect(find(helloId, 'hello')).toMatchObject({
+      example: stock,
+      exampleTranslation: exampleFor(EXAMPLE_TRANSLATIONS, 'Cześć!', 'hello'),
+      pl: 'cześć',
+      interval: 4,
+      reps: 3,
+      due: 99,
+    });
+    expect(find(helloId, 'hello').exampleTranslation).toMatch(/przywitała/i);
+    expect(find(helloId, 'Goodbye').exampleTranslation).toBeUndefined(); // jej własne zdanie
+    expect(find(helloId, 'hi').exampleTranslation).toBe('Moje tłumaczenie.');
+    expect(find(helloId, 'bye').exampleTranslation).toBeUndefined(); // brak zdania
+    expect(find(ownId, 'hello').exampleTranslation).toBeUndefined(); // własna kategoria
+    expect(words).toHaveLength(5);
   });
 });

@@ -34,6 +34,10 @@ Nowe pola w typach oznaczaj jako opcjonalne albo uzupełniaj je w `upgrade`.
   dopisuje `installExamples` w v6 i przy nowej instalacji – tylko do słówek z pustym `example` (dopasowanie: nazwa
   kategorii + `en`), więc jej własnych przykładów nie nadpisuje. `src/examples.test.ts` pilnuje, by każde gotowe
   słówko miało zdanie, a każde zdanie trafiało w istniejące słówko.
+- Tłumaczenia zdań (`src/translations.ts`, listy w `src/translations/`, ten sam format) trafiają do pola
+  `exampleTranslation` przez `installExampleTranslations` w v7 i przy nowej instalacji – tylko gdy `example` jest wciąż
+  dokładnie gotowym zdaniem, a tłumaczenie puste. Polska strona fiszki pokazuje tłumaczenie. `src/translations.test.ts`
+  pilnuje, by każde gotowe zdanie miało tłumaczenie.
 
 ## Przed publikacją
 - `npm test` i `npm run build` muszą przechodzić,

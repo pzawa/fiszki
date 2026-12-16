@@ -6,9 +6,11 @@ interface Props {
   back: string;
   frontLang: 'en' | 'pl';
   backLang: 'en' | 'pl';
-  example?: string;
   /** Wymowa i przykład – pokazywane tylko na stronie z angielskim słówkiem. */
+  example?: string;
   pronunciation?: string;
+  /** Tłumaczenie przykładu – pokazywane na stronie z polskim słówkiem. */
+  exampleTranslation?: string;
   flipped: boolean;
   onFlip: () => void;
 }
@@ -17,9 +19,21 @@ const LANG_NAME = { en: 'Angielski', pl: 'Polski' };
 
 /**
  * Jedna strona fiszki. Strona angielska: słówko, wymowa i przykładowe zdanie.
- * Strona polska: tylko polskie słówko.
+ * Strona polska: polskie słówko i tłumaczenie przykładowego zdania.
  */
-function FaceContent({ text, lang, example, pron }: { text: string; lang: 'en' | 'pl'; example?: string; pron?: string }) {
+function FaceContent({
+  text,
+  lang,
+  example,
+  pron,
+  translation,
+}: {
+  text: string;
+  lang: 'en' | 'pl';
+  example?: string;
+  pron?: string;
+  translation?: string;
+}) {
   return (
     <>
       <span className="lang">{LANG_NAME[lang]}</span>
@@ -32,11 +46,16 @@ function FaceContent({ text, lang, example, pron }: { text: string; lang: 'en' |
           {example}
         </span>
       )}
+      {lang === 'pl' && translation && (
+        <span className="example" lang="pl">
+          {translation}
+        </span>
+      )}
     </>
   );
 }
 
-export default function Flashcard({ front, back, frontLang, backLang, example, pronunciation: pron, flipped, onFlip }: Props) {
+export default function Flashcard({ front, back, frontLang, backLang, example, pronunciation: pron, exampleTranslation: translation, flipped, onFlip }: Props) {
   return (
     <>
       <button
@@ -48,14 +67,14 @@ export default function Flashcard({ front, back, frontLang, backLang, example, p
       >
         <span className="flashcard-inner">
           <span className="face front" aria-hidden={flipped}>
-            <FaceContent text={front} lang={frontLang} example={example} pron={pron} />
+            <FaceContent text={front} lang={frontLang} example={example} pron={pron} translation={translation} />
             <span className="hint" id="flip-hint">
               <Icon name="flip" size={16} />
               Stuknij, aby odwrócić
             </span>
           </span>
           <span className="face back" aria-hidden={!flipped}>
-            <FaceContent text={back} lang={backLang} example={example} pron={pron} />
+            <FaceContent text={back} lang={backLang} example={example} pron={pron} translation={translation} />
           </span>
         </span>
       </button>

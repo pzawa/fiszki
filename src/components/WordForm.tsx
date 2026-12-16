@@ -20,9 +20,11 @@ export default function WordForm({ initial, submitLabel, onSubmit, onCancel }: P
   const id = useId();
   const enRef = useRef<HTMLInputElement>(null);
   const exampleRef = useRef<HTMLTextAreaElement>(null);
+  const translationRef = useRef<HTMLTextAreaElement>(null);
   const [en, setEn] = useState(initial?.en ?? '');
   const [pl, setPl] = useState(initial?.pl ?? '');
   const [example, setExample] = useState(initial?.example ?? '');
+  const [translation, setTranslation] = useState(initial?.exampleTranslation ?? '');
   const [pron, setPron] = useState(initial?.pronunciation ?? '');
   const [saving, setSaving] = useState(false);
   const [added, setAdded] = useState<Added | null>(null);
@@ -36,13 +38,14 @@ export default function WordForm({ initial, submitLabel, onSubmit, onCancel }: P
 
   const valid = en.trim() !== '' && pl.trim() !== '';
 
-  // Pole na zdanie rośnie razem z tekstem, żeby całe zdanie było widać podczas pisania.
+  // Pola na zdanie i tłumaczenie rosną razem z tekstem, żeby całe zdanie było widać podczas pisania.
   useLayoutEffect(() => {
-    const el = exampleRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [example]);
+    for (const el of [exampleRef.current, translationRef.current]) {
+      if (!el) continue;
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    }
+  }, [example, translation]);
 
   // Enter w zdaniu zapisuje słówko (jak w zwykłym polu), zamiast wstawiać nową linię.
   function handleExampleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -57,13 +60,14 @@ export default function WordForm({ initial, submitLabel, onSubmit, onCancel }: P
     if (!valid || saving) return;
     setSaving(true);
     try {
-      const result = await onSubmit({ en, pl, example, pronunciation: pron });
+      const result = await onSubmit({ en, pl, example, exampleTranslation: translation, pronunciation: pron });
       if (result === false) return;
       if (!initial) {
         setAdded({ en: en.trim(), pl: pl.trim(), key: Date.now() });
         setEn('');
         setPl('');
         setExample('');
+        setTranslation('');
         setPron('');
         enRef.current?.focus();
       }
@@ -130,6 +134,22 @@ export default function WordForm({ initial, submitLabel, onSubmit, onCancel }: P
           placeholder="I eat an apple every day."
           value={example}
           onChange={(e) => setExample(e.target.value.replace(/\r?\n/g, ' '))}
+          onKeyDown={handleExampleKeyDown}
+          enterKeyHint="done"
+          autoComplete="off"
+        />
+      </div>
+      <div className="field wide">
+        <label htmlFor={`${id}-tr`}>
+          Tłumaczenie zdania <span className="optional">(opcjonalnie)</span>
+        </label>
+        <textarea
+          id={`${id}-tr`}
+          ref={translationRef}
+          rows={1}
+          placeholder="Codziennie jem jabłko."
+          value={translation}
+          onChange={(e) => setTranslation(e.target.value.replace(/\r?\n/g, ' '))}
           onKeyDown={handleExampleKeyDown}
           enterKeyHint="done"
           autoComplete="off"
